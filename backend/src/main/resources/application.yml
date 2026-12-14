@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: url-shortener
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/urlshortener}
+    username: ${DB_USERNAME:app}
+    password: ${DB_PASSWORD:app}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: 8081
+
+app:
+  base-url: ${APP_BASE_URL:http://localhost:8081}
+  cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  auth:
+    # No default on purpose: the app refuses to start without a secret of at least 32 bytes.
+    # Generate one with:  export JWT_SECRET=$(openssl rand -base64 48)
+    jwt-secret: ${JWT_SECRET:}
+    access-ttl: ${JWT_ACCESS_TTL:7d}
+    issuer: ${JWT_ISSUER:url-shortener}
+    # Optional: if both are set and no ADMIN exists yet, an admin is created at startup.
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
