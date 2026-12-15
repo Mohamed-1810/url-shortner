@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuthPage from './AuthPage'
+import LinksPage from './LinksPage'
 import { fetchMe, getToken, logout } from './api'
 import './auth.css'
 
@@ -29,23 +30,13 @@ function App() {
   if (!user) return <main className="center"><AuthPage onLoggedIn={setUser} /></main>
 
   return (
-    <main className="center">
-      <div className="auth-card">
-        <h1>Welcome</h1>
-        <p>
-          Logged in as <strong>{user.email}</strong> ({user.role})
-        </p>
-        <p><small>The URL shortener UI goes here next.</small></p>
-        <button
-          onClick={() => {
-            logout()
-            setUser(null)
-          }}
-        >
-          Log out
-        </button>
-      </div>
-    </main>
+    <LinksPage
+      user={user}
+      onLogout={() => {
+        logout()
+        setUser(null)
+      }}
+    />
   )
 }
 

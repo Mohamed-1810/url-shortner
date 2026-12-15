@@ -1,0 +1,172 @@
+/* Logged-in screen. Same look as auth.css: thin #8884 borders, 6-12px radii, indigo accent. */
+
+.links-page {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: left;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.topbar strong {
+  font-size: 20px;
+  color: var(--text-h);
+}
+
+.topbar span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid #8884;
+  border-radius: 12px;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-h);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.panel input {
+  padding: 8px 10px;
+  font-size: 15px;
+  border: 1px solid #8886;
+  border-radius: 6px;
+}
+
+.links-page button {
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.links-page button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.links-page .primary {
+  padding: 10px;
+  font-size: 15px;
+  border: 0;
+  background: #4f46e5;
+  color: #fff;
+}
+
+.links-page .secondary {
+  border: 1px solid #8886;
+  background: none;
+  color: inherit;
+}
+
+.links-page .danger {
+  border: 1px solid #dc262666;
+  background: none;
+  color: #dc2626;
+}
+
+.created {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #4f46e51a;
+  font-family: var(--mono);
+  font-size: 15px;
+}
+
+.created a {
+  overflow-wrap: anywhere;
+}
+
+.table-wrap {
+  overflow-x: auto; /* the table scrolls on narrow screens, not the page */
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #8883;
+  white-space: nowrap;
+}
+
+th {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+td.long {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.code {
+  font-family: var(--mono);
+}
+
+td.actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+tr.expired td {
+  opacity: 0.55;
+}
+
+.empty {
+  margin: 0;
+  font-size: 14px;
+}
+
+.more {
+  align-self: center;
+}

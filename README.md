@@ -25,6 +25,17 @@ cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
 
+## API
+
+| Method and path | Auth | What it does |
+|---|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login` | none | Sign up / get a JWT |
+| `POST /api/urls` `{longUrl, expiresAt?}` | token | Create a short link |
+| `GET /{code}` | none | 302 redirect to the long URL (404 unknown, 410 expired) |
+| `GET /api/urls?cursor=&size=` | token | My links, newest first, keyset-paged |
+| `DELETE /api/urls/{code}` | token | Delete one of my links |
+
+Phase 1 (core shortener) walkthrough, with DB exercises: `docs/phase1-core-shortener-guide.md`.
 Auth design: `auth-plan.md`. Concept-by-concept walkthrough of the code: `docs/auth-learning-guide.md`.
 Tests: `cd backend && ./mvnw test`. With Docker running they use a throwaway Postgres container.
 Without Docker they use a local database, created once with `createdb urlshortener_test -O app`

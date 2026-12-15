@@ -78,3 +78,18 @@ export const fetchMe = () => api('/users/me')
 
 // Logout is client-side only: the server can't revoke a stateless JWT (see the guide).
 export const logout = () => clearToken()
+
+// ---------- short links ----------
+
+// expiresAt: ISO string or undefined (never expires)
+export const createUrl = (longUrl, expiresAt) =>
+  api('/urls', { method: 'POST', body: { longUrl, expiresAt } })
+
+// Keyset pagination: pass the previous page's nextCursor to get the next page.
+export const listUrls = (cursor, size = 10) => {
+  const params = new URLSearchParams({ size: String(size) })
+  if (cursor != null) params.set('cursor', String(cursor))
+  return api(`/urls?${params}`)
+}
+
+export const deleteUrl = (code) => api(`/urls/${encodeURIComponent(code)}`, { method: 'DELETE' })

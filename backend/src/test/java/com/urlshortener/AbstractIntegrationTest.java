@@ -9,6 +9,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
@@ -69,7 +70,10 @@ public abstract class AbstractIntegrationTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
 
-    protected record Resp(int status, String body) {
+    protected record Resp(int status, String body, HttpHeaders headers) {
+        public String header(String name) {
+            return headers.firstValue(name).orElse(null);
+        }
     }
 
     protected Resp post(String path, String json, String token) throws Exception {
@@ -90,9 +94,18 @@ public abstract class AbstractIntegrationTest {
         return send(b.build());
     }
 
+    protected Resp delete(String path, String token) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).DELETE();
+        if (token != null) {
+            b.header("Authorization", "Bearer " + token);
+        }
+        return send(b.build());
+    }
+
+    /** The JDK client does NOT follow redirects by default, so tests see the raw 302 + Location. */
     private Resp send(HttpRequest request) throws Exception {
         HttpResponse<String> r = client.send(request, HttpResponse.BodyHandlers.ofString());
-        return new Resp(r.statusCode(), r.body());
+        return new Resp(r.statusCode(), r.body(), r.headers());
     }
 
     protected static String uniqueEmail() {

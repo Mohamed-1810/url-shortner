@@ -7,6 +7,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,6 +52,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidTokenException.class)
     ResponseEntity<ErrorResponse> handleInvalidToken(InvalidTokenException ex) {
         return build(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", ex.getMessage());
+    }
+
+    @ExceptionHandler(UrlNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleUrlNotFound(UrlNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "URL_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(UrlExpiredException.class)
+    ResponseEntity<ErrorResponse> handleUrlExpired(UrlExpiredException ex) {
+        return build(HttpStatus.GONE, "URL_EXPIRED", ex.getMessage());
+    }
+
+    @ExceptionHandler(ShortCodeUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleNoFreeCode(ShortCodeUnavailableException ex) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "SHORT_CODE_UNAVAILABLE", ex.getMessage());
+    }
+
+    /** e.g. GET /api/urls?cursor=abc: a query parameter that can't be converted to its Java type. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return build(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Invalid value for parameter '" + ex.getName() + "'");
     }
 
     private static ResponseEntity<ErrorResponse> build(HttpStatus status, String error, String message) {

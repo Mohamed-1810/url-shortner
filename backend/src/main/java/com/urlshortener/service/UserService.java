@@ -1,5 +1,6 @@
 package com.urlshortener.service;
 
+import com.urlshortener.dto.CurrentUser;
 import com.urlshortener.dto.UserResponse;
 import com.urlshortener.exception.InvalidTokenException;
 import com.urlshortener.model.User;
@@ -16,17 +17,28 @@ public class UserService {
         this.users = users;
     }
 
+    @Transactional(readOnly = true)
+    public UserResponse getCurrentUser(CurrentUser currentUser) {
+        return UserResponse.from(loadActiveUser(currentUser));
+    }
+
+    /** Throws InvalidTokenException (401) unless the token's user still exists and is allowed in. */
+    @Transactional(readOnly = true)
+    public void requireActive(CurrentUser currentUser) {
+        loadActiveUser(currentUser);
+    }
+
     /**
      * Loads the user behind a token. A JWT is stateless, so a perfectly valid token can belong
      * to someone who was banned or whose token_version was bumped since it was issued.
-     * Checking the DB here closes that gap for the endpoints that call this method.
+     * Checking the DB here closes that gap for the endpoints that call this.
      */
-    @Transactional(readOnly = true)
-    public UserResponse getCurrentUser(long userId, Integer tokenVersion) {
-        User user = users.findById(userId).orElseThrow(InvalidTokenException::new);
+    private User loadActiveUser(CurrentUser currentUser) {
+        User user = users.findById(currentUser.id()).orElseThrow(InvalidTokenException::new);
+        Integer tokenVersion = currentUser.tokenVersion();
         if (!user.isEnabled() || tokenVersion == null || tokenVersion != user.getTokenVersion()) {
             throw new InvalidTokenException();
         }
-        return UserResponse.from(user);
+        return user;
     }
 }
