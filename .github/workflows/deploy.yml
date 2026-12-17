@@ -1,0 +1,156 @@
+# push to main -> test -> build images -> push to GHCR -> SSH to the VM -> pull and restart.
+#
+# Repository settings needed (Settings -> Secrets and variables -> Actions):
+#   Variables: VM_HOST (VM's static IP), VM_USER (your Linux user on the VM)
+#   Secrets:   VM_SSH_KEY (private key for VM_USER), VM_KNOWN_HOSTS (output of: ssh-keyscan <VM_HOST>)
+# Until VM_HOST is set, the deploy job is skipped and only test + build run.
+name: CI / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Backend tests (Testcontainers uses the runner's Docker)
+        working-directory: backend
+        run: chmod +x mvnw && ./mvnw -B verify
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend lint and build
+        working-directory: frontend
+        run: npm ci && npm run lint && npm run build
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      prefix: ${{ steps.names.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: names
+        name: Image name (GHCR needs lowercase)
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/amd64   # e2-micro is x86_64
+          push: true
+          tags: |
+            ${{ steps.names.outputs.prefix }}-backend:${{ github.sha }}
+            ${{ steps.names.outputs.prefix }}-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build and push web (React + Caddy)
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.names.outputs.prefix }}-web:${{ github.sha }}
+            ${{ steps.names.outputs.prefix }}-web:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && vars.VM_HOST != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy compose file and scripts
+        env:
+          TARGET: ${{ vars.VM_USER }}@${{ vars.VM_HOST }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$TARGET" 'mkdir -p ~/app/deploy'
+          scp -i ~/.ssh/id_deploy docker-compose.prod.yml "$TARGET":~/app/
+          scp -i ~/.ssh/id_deploy deploy/backup.sh "$TARGET":~/app/deploy/
+
+      - name: Pull new images and restart
+        env:
+          TARGET: ${{ vars.VM_USER }}@${{ vars.VM_HOST }}
+          TAG: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The token goes over stdin, never on a command line, and is logged out afterwards.
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy "$TARGET" "
+            set -e
+            cd ~/app
+            chmod +x deploy/backup.sh
+            docker login ghcr.io -u '$ACTOR' --password-stdin
+            sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/' .env
+            docker compose -f docker-compose.prod.yml pull
+            docker logout ghcr.io
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker image prune -f
+          "
+
+      - name: Smoke test
+        env:
+          TARGET: ${{ vars.VM_USER }}@${{ vars.VM_HOST }}
+        run: |
+          # Wait for Spring Boot to come up (Flyway runs first). Checked from the Caddy
+          # container (it has busybox wget) over the internal network.
+          ssh -i ~/.ssh/id_deploy "$TARGET" '
+            for i in $(seq 1 30); do
+              if docker compose -f ~/app/docker-compose.prod.yml exec -T web \
+                   wget -qO- http://backend:8081/actuator/health 2>/dev/null | grep -q UP; then
+                echo "backend is UP"; exit 0
+              fi
+              sleep 5
+            done
+            echo "backend did not become healthy"; docker compose -f ~/app/docker-compose.prod.yml logs --tail=80 backend; exit 1
+          '

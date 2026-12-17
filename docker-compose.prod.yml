@@ -1,0 +1,83 @@
+# Production stack for one small VM (GCP e2-micro: 2 shared vCPU, 1 GB RAM).
+# Images are built by GitHub Actions and pulled from GHCR; the VM never builds anything.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d
+#
+# Only Caddy (web) publishes ports. Postgres and the backend are reachable only
+# on the internal Docker network.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"   # keep container logs from filling the 30 GB disk
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urlshortener
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    # Small-memory settings for a 1 GB VM (defaults assume a bigger box).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=30
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d urlshortener"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+    logging: *logging
+
+  backend:
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX in .env}-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/urlshortener
+      DB_USERNAME: app
+      DB_PASSWORD: ${DB_PASSWORD}
+      APP_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      CORS_ALLOWED_ORIGIN: https://${DOMAIN}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Fixed small heap: Postgres + Caddy + the OS need the rest of the 1 GB.
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+    mem_limit: 450m
+    logging: *logging
+
+  web:
+    image: ${IMAGE_PREFIX}-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - caddy_data:/data     # TLS certificates: keep them, or Let's Encrypt rate-limits you
+      - caddy_config:/config
+    mem_limit: 64m
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
